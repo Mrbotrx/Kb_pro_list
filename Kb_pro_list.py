@@ -3,6 +3,7 @@
 # ============================================================
 # KALLYAN IPTV V4
 # Developer: Kallyan Biswas
+# ONLY WORKING CHANNELS
 # ============================================================
 
 import os
@@ -51,7 +52,7 @@ CHANNEL_WORKERS = 48
 
 LOGO_WORKERS = 24
 
-TIMEOUT = 10
+TIMEOUT = 15
 
 MAX_LOGO_SIZE = 4 * 1024 * 1024
 
@@ -316,7 +317,8 @@ def is_blocked(channel):
 
 
 # ============================================================
-# WORKING CHECK
+# STRICT WORKING CHECK
+# ONLY WORKING CHANNELS
 # ============================================================
 
 def check_channel(channel):
@@ -332,7 +334,7 @@ def check_channel(channel):
                 "Range": "bytes=0-8191"
             },
 
-            timeout=(5, TIMEOUT),
+            timeout=(8, TIMEOUT),
 
             stream=True,
 
@@ -341,6 +343,21 @@ def check_channel(channel):
         ) as response:
 
             if response.status_code not in (200, 206):
+
+                return False
+
+            parsed = urlparse(
+                response.url
+            )
+
+            if parsed.scheme not in (
+                "http",
+                "https"
+            ):
+
+                return False
+
+            if not parsed.netloc:
 
                 return False
 
@@ -353,15 +370,14 @@ def check_channel(channel):
 
                 return False
 
-            path = urlparse(
-                response.url
-            ).path.lower()
+            path = parsed.path.lower()
 
             content_type = response.headers.get(
                 "Content-Type",
                 ""
             ).lower()
 
+            # HLS playlist validation
             if (
                 path.endswith((".m3u8", ".m3u"))
                 or "mpegurl" in content_type
@@ -371,9 +387,21 @@ def check_channel(channel):
 
                     return False
 
+            # Reject HTML error pages
+            if (
+                "text/html" in content_type
+                and not path.endswith((".m3u8", ".m3u"))
+            ):
+
+                return False
+
             return True
 
-    except requests.RequestException:
+    except (
+        requests.RequestException,
+        ValueError,
+        OSError
+    ):
 
         return False
 
@@ -490,7 +518,7 @@ def download_logo(item):
 
             return index, logo_url
 
-    except Exception as error:
+    except Exception:
 
         log(
             f"Logo fallback: {channel['name']}"
@@ -813,17 +841,17 @@ def main():
 
     log("Starting KALLYAN IPTV V4")
 
-    # Fetch source.
+    # FETCH
     source = fetch_source()
 
-    # Parse.
+    # PARSE
     channels = parse_playlist(source)
 
     log(
         f"Source channels: {len(channels)}"
     )
 
-    # Filter.
+    # FILTER
     candidates = [
         channel
         for channel in channels
@@ -834,10 +862,10 @@ def main():
         f"Filtered channels: {len(candidates)}"
     )
 
-    # Check working channels.
+    # WORKING CHECK
     working = []
 
-    log("Checking channels...")
+    log("Checking working channels...")
 
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=CHANNEL_WORKERS
@@ -861,13 +889,14 @@ def main():
         f"Working channels: {len(working)}"
     )
 
+    # SAFETY
     if not working:
 
         raise RuntimeError(
             "No working channels. Previous outputs preserved."
         )
 
-    # Fresh logo folder.
+    # FRESH LOGO DIRECTORY
     shutil.rmtree(
         STAGING,
         ignore_errors=True
@@ -878,10 +907,10 @@ def main():
         exist_ok=True
     )
 
-    # Download logos.
+    # DOWNLOAD LOGOS
     logo_map = {}
 
-    log("Downloading logos...")
+    log("Downloading fresh logos...")
 
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=LOGO_WORKERS
@@ -896,18 +925,19 @@ def main():
 
             logo_map[index] = logo
 
-    # Generate both playlists.
+    # GENERATE MAIN PLAYLIST
     main_playlist = create_main_playlist(
         working,
         logo_map
     )
 
+    # GENERATE SPORTS PLAYLIST
     sports_playlist, sports_count = create_sports_playlist(
         working,
         logo_map
     )
 
-    # Prepare files.
+    # PREPARE TEMP FILES
     main_temp = write_temp(
         OUTPUT,
         main_playlist
@@ -918,20 +948,21 @@ def main():
         sports_playlist
     )
 
-    # Replace logos only after successful generation.
+    # REPLACE LOGOS
     replace_logo_folder()
 
-    # Publish outputs.
+    # PUBLISH OUTPUTS
     main_temp.replace(OUTPUT)
 
     sports_temp.replace(SPORTS_OUTPUT)
 
-    # Save successful timestamp.
+    # SUCCESS TIMESTAMP
     LAST_RUN.write_text(
         str(time.time()),
         encoding="utf-8"
     )
 
+    # REPORT
     log("==============================")
 
     log("BUILD SUCCESSFUL")
@@ -958,6 +989,10 @@ def main():
 
     log("==============================")
 
+
+# ============================================================
+# ENTRY POINT
+# ============================================================
 
 if __name__ == "__main__":
 
