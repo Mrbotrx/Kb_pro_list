@@ -1,0 +1,53 @@
+name: KALLYAN IPTV Auto Builder
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/25 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kallyan-iptv
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python Setup
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Requirements
+        run: pip install -r requirements.txt
+
+      - name: Build Playlist
+        env:
+          SOURCE_M3U_URL: ${{ secrets.SOURCE_M3U_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: main
+          FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: python Kb_pro_list.py
+
+      - name: Commit Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add KALLYAN-IPTV/palylist.m3u
+          git add "Kallyan Logo/"
+          git add .last_successful_build
+
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update KALLYAN IPTV Playlist"
+            git push
+          fi
