@@ -1,7 +1,6 @@
 name: KALLYAN IPTV Auto Builder
 
 on:
-
   workflow_dispatch:
 
   schedule:
@@ -18,7 +17,7 @@ jobs:
 
   build:
 
-    name: Build Playlist
+    name: Build Main and Sports Playlists
 
     runs-on: ubuntu-latest
 
@@ -41,7 +40,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Build Playlist
+      - name: Build Playlists
         env:
           SOURCE_M3U_URL: ${{ secrets.SOURCE_M3U_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -51,7 +50,7 @@ jobs:
         run: |
           python Kb_pro_list.py
 
-      - name: Commit All New and Deleted Files
+      - name: Commit Playlist and All Logo Changes
         run: |
 
           git config user.name "github-actions[bot]"
@@ -66,7 +65,7 @@ jobs:
 
           else
 
-            git commit -m "Refresh KALLYAN IPTV playlist and all logos"
+            git commit -m "Update KALLYAN IPTV and Sports Playlists"
 
             git push
 
