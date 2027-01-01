@@ -1,53 +1,73 @@
 name: KALLYAN IPTV Auto Builder
 
 on:
+
   workflow_dispatch:
+
   schedule:
-    - cron: "*/25 * * * *"
+    - cron: "*/12 * * * *"
 
 permissions:
   contents: write
 
 concurrency:
-  group: kallyan-iptv
+  group: kallyan-iptv-builder
   cancel-in-progress: false
 
 jobs:
+
   build:
+
+    name: Build Playlist
+
     runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+    timeout-minutes: 30
 
-      - name: Python Setup
+    steps:
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install Requirements
-        run: pip install -r requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
       - name: Build Playlist
         env:
           SOURCE_M3U_URL: ${{ secrets.SOURCE_M3U_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF_NAME: main
+          GITHUB_REF_NAME: ${{ github.ref_name }}
           FORCE_BUILD: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
-        run: python Kb_pro_list.py
 
-      - name: Commit Changes
         run: |
+          python Kb_pro_list.py
+
+      - name: Commit All New and Deleted Files
+        run: |
+
           git config user.name "github-actions[bot]"
+
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add KALLYAN-IPTV/palylist.m3u
-          git add "Kallyan Logo/"
-          git add .last_successful_build
+          git add -A -- KALLYAN-IPTV "Kallyan Logo" .last_successful_build
 
           if git diff --cached --quiet; then
-            echo "No changes"
+
+            echo "No changes to commit"
+
           else
-            git commit -m "Update KALLYAN IPTV Playlist"
+
+            git commit -m "Refresh KALLYAN IPTV playlist and all logos"
+
             git push
+
           fi
