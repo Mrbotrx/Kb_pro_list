@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 
 # ============================================================
-# KALLYAN IPTV AUTO PLAYLIST BUILDER
+# KALLYAN IPTV V4
 # Developer: Kallyan Biswas
-# Project: Kb_pro_list
-# Version: 3.0
 # ============================================================
 
 import os
@@ -22,18 +20,20 @@ from datetime import datetime, timezone
 
 
 # ============================================================
-# CONFIGURATION
+# CONFIG
 # ============================================================
 
 ROOT = Path(__file__).resolve().parent
 
 OUTPUT = ROOT / "KALLYAN-IPTV" / "palylist.m3u"
 
+SPORTS_OUTPUT = ROOT / "KALLYAN-IPTV" / "Sports.m3u8"
+
 LOGO_DIR = ROOT / "Kallyan Logo"
 
-STAGING = ROOT / ".KALLYAN-LOGO-NEW"
+STAGING = ROOT / ".logo-staging"
 
-BACKUP = ROOT / ".KALLYAN-LOGO-OLD"
+BACKUP = ROOT / ".logo-backup"
 
 LAST_RUN = ROOT / ".last_successful_build"
 
@@ -70,13 +70,13 @@ KALLYAN_VIDEO = (
 )
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 KALLYAN-IPTV/3.0",
+    "User-Agent": "Mozilla/5.0 KALLYAN-IPTV/4.0",
     "Accept": "*/*"
 }
 
 
 # ============================================================
-# LOGGING
+# LOG
 # ============================================================
 
 def log(message):
@@ -88,10 +88,10 @@ def log(message):
 
 
 # ============================================================
-# DIRECTORY SETUP
+# DIRECTORIES
 # ============================================================
 
-def setup_directories():
+def setup():
 
     OUTPUT.parent.mkdir(
         parents=True,
@@ -105,7 +105,7 @@ def setup_directories():
 
 
 # ============================================================
-# BUILD INTERVAL
+# INTERVAL
 # ============================================================
 
 def check_interval():
@@ -113,8 +113,6 @@ def check_interval():
     if FORCE_BUILD.lower() in (
         "1", "true", "yes"
     ):
-
-        log("Manual Build: Force enabled")
 
         return True
 
@@ -137,7 +135,7 @@ def check_interval():
             )
 
             log(
-                f"Waiting interval: {remaining} seconds"
+                f"Next build in {remaining} seconds"
             )
 
             return False
@@ -150,7 +148,7 @@ def check_interval():
 
 
 # ============================================================
-# DOWNLOAD MAIN PLAYLIST
+# FETCH SOURCE
 # ============================================================
 
 def fetch_source():
@@ -158,10 +156,8 @@ def fetch_source():
     if not SOURCE_URL:
 
         raise RuntimeError(
-            "SOURCE_M3U_URL Secret missing!"
+            "SOURCE_M3U_URL Secret Missing"
         )
-
-    log("Downloading Main API...")
 
     response = requests.get(
         SOURCE_URL,
@@ -176,14 +172,14 @@ def fetch_source():
     if "#EXTM3U" not in content[:500]:
 
         raise RuntimeError(
-            "Invalid M3U source!"
+            "Invalid M3U Playlist"
         )
 
     return content
 
 
 # ============================================================
-# M3U PARSER
+# PARSER
 # ============================================================
 
 def parse_playlist(content):
@@ -202,11 +198,7 @@ def parse_playlist(content):
 
             continue
 
-        if not line:
-
-            continue
-
-        if line.startswith("#"):
+        if not line or line.startswith("#"):
 
             continue
 
@@ -261,39 +253,25 @@ def parse_playlist(content):
 
 
 # ============================================================
-# PROMO / ADS / COOKIE FILTER
+# FILTER
 # ============================================================
 
 PROMO_WORDS = [
-
     "promo",
-
     "promotion",
-
     "advertisement",
-
     "advert",
-
     "sponsor",
-
     "commercial"
-
 ]
 
 BLOCKED_URL_WORDS = [
-
     "edge-cache",
-
     "edge_cache",
-
     "cookie=",
-
     "/cookie/",
-
     "cookies=",
-
     "token_cookie"
-
 ]
 
 
@@ -309,10 +287,7 @@ def is_blocked(channel):
 
         return True
 
-    if (
-        "ireentvlive.pages.dev/promo/master.m3u8"
-        in url
-    ):
+    if "ireentvlive.pages.dev/promo/master.m3u8" in url:
 
         return True
 
@@ -334,22 +309,14 @@ def is_blocked(channel):
         channel["stream"]
     )
 
-    if parsed.scheme not in (
-        "http",
-        "https"
-    ):
-
-        return True
-
-    if not parsed.netloc:
-
-        return True
-
-    return False
+    return not (
+        parsed.scheme in ("http", "https")
+        and parsed.netloc
+    )
 
 
 # ============================================================
-# WORKING CHANNEL CHECK
+# WORKING CHECK
 # ============================================================
 
 def check_channel(channel):
@@ -373,10 +340,7 @@ def check_channel(channel):
 
         ) as response:
 
-            if response.status_code not in (
-                200,
-                206
-            ):
+            if response.status_code not in (200, 206):
 
                 return False
 
@@ -473,23 +437,17 @@ def download_logo(item):
                 extension = ".jpg"
 
             slug = re.sub(
-
                 r"[^a-z0-9]+",
-
                 "-",
-
                 channel["name"].lower()
-
             ).strip("-")[:40]
 
             digest = hashlib.sha256(
-
                 f"{index}-{logo}".encode()
-
             ).hexdigest()[:10]
 
             filename = (
-                f"{index + 1:04d}-"
+                f"{index + 2:04d}-"
                 f"{slug or 'channel'}-"
                 f"{digest}{extension}"
             )
@@ -500,9 +458,7 @@ def download_logo(item):
 
             with destination.open("wb") as file:
 
-                for chunk in response.iter_content(
-                    16384
-                ):
+                for chunk in response.iter_content(16384):
 
                     if not chunk:
 
@@ -513,7 +469,7 @@ def download_logo(item):
                     if total > MAX_LOGO_SIZE:
 
                         raise ValueError(
-                            "Logo size exceeded"
+                            "Logo too large"
                         )
 
                     file.write(chunk)
@@ -527,11 +483,9 @@ def download_logo(item):
                 return index, FALLBACK_LOGO
 
             logo_url = (
-
                 f"https://raw.githubusercontent.com/"
                 f"{REPOSITORY}/{BRANCH}/"
                 f"Kallyan%20Logo/{filename}"
-
             )
 
             return index, logo_url
@@ -539,29 +493,26 @@ def download_logo(item):
     except Exception as error:
 
         log(
-            f"Logo fallback: {channel['name']} - {error}"
+            f"Logo fallback: {channel['name']}"
         )
 
         return index, FALLBACK_LOGO
 
 
 # ============================================================
-# DUPLICATE NAME SYSTEM
+# CHANNEL NAME
 # ============================================================
 
 def prepare_names(channels):
 
     counts = Counter(
-
         channel["name"].strip().casefold()
-
         for channel in channels
-
     )
 
     numbers = defaultdict(int)
 
-    names = []
+    result = []
 
     for channel in channels:
 
@@ -582,26 +533,104 @@ def prepare_names(channels):
         else:
 
             name = (
-                f"{original} "
-                f"{BRANDING}"
+                f"{original} {BRANDING}"
             )
 
-        names.append(name)
+        result.append(name)
 
-    return names
+    return result
 
 
 # ============================================================
-# M3U GENERATOR
+# SPORTS DETECTOR
 # ============================================================
 
-def create_playlist(channels, logo_map):
+SPORTS_KEYWORDS = [
+
+    "sports",
+    "sport",
+    "tsports",
+    "t sports",
+    "star sports",
+    "sony sports",
+    "ten sports",
+    "ptv sports",
+    "willow",
+    "espn",
+    "cricket",
+    "football",
+    "fifa",
+    "wwe",
+    "tennis",
+    "match",
+    "bein",
+    "astro super sport"
+
+]
+
+
+def is_sports_channel(channel):
+
+    name = channel["name"].casefold()
+
+    group = channel["group"].casefold()
+
+    text = f"{name} {group}"
+
+    return any(
+        keyword in text
+        for keyword in SPORTS_KEYWORDS
+    )
+
+
+# ============================================================
+# M3U ENTRY
+# ============================================================
+
+def create_channel_entry(
+    channel,
+    channel_id,
+    name,
+    logo
+):
+
+    safe_name = (
+        name.replace('"', "'")
+        .replace("\n", " ")
+        .strip()
+    )
+
+    group = (
+        channel["group"]
+        .replace('"', "'")
+        .replace("\n", " ")
+        .strip()
+    )
+
+    return [
+
+        f'#EXTINF:-1 '
+        f'tvg-id="{channel_id}" '
+        f'tvg-name="{safe_name}" '
+        f'tvg-logo="{logo}" '
+        f'group-title="{group}",{safe_name}',
+
+        channel["stream"]
+
+    ]
+
+
+# ============================================================
+# MAIN PLAYLIST
+# ============================================================
+
+def create_main_playlist(channels, logo_map):
+
+    names = prepare_names(channels)
 
     now = datetime.now(
         timezone.utc
     ).strftime("%Y-%m-%d %H:%M:%S UTC")
-
-    names = prepare_names(channels)
 
     total = len(channels) + 1
 
@@ -619,7 +648,11 @@ def create_playlist(channels, logo_map):
 
         f"# Last-Updated: {now}",
 
-        "",
+        ""
+
+    ]
+
+    output.extend([
 
         f'#EXTINF:-1 tvg-id="0001" '
         f'tvg-name="KALLYAN TV {BRANDING}" '
@@ -628,47 +661,89 @@ def create_playlist(channels, logo_map):
 
         KALLYAN_VIDEO
 
-    ]
+    ])
 
     for index, channel in enumerate(
         channels,
         start=2
     ):
 
-        channel_id = f"{index:04d}"
-
-        name = names[index - 2]
-
-        safe_name = name.replace(
-            '"',
-            "'"
-        ).replace("\n", " ")
-
-        group = channel["group"].replace(
-            '"',
-            "'"
-        ).replace("\n", " ")
-
         logo = logo_map.get(
             index - 2,
             FALLBACK_LOGO
         )
 
-        output.append(
-
-            f'#EXTINF:-1 '
-            f'tvg-id="{channel_id}" '
-            f'tvg-name="{safe_name}" '
-            f'tvg-logo="{logo}" '
-            f'group-title="{group}",{safe_name}'
-
-        )
-
-        output.append(
-            channel["stream"]
+        output.extend(
+            create_channel_entry(
+                channel,
+                f"{index:04d}",
+                names[index - 2],
+                logo
+            )
         )
 
     return "\n".join(output) + "\n"
+
+
+# ============================================================
+# SPORTS PLAYLIST
+# ============================================================
+
+def create_sports_playlist(channels, logo_map):
+
+    sports = [
+        channel
+        for channel in channels
+        if is_sports_channel(channel)
+    ]
+
+    names = prepare_names(sports)
+
+    now = datetime.now(
+        timezone.utc
+    ).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+    output = [
+
+        "#EXTM3U",
+
+        "# Playlist-Name: KALLYAN SPORTS",
+
+        "# Developer: Kallyan Biswas",
+
+        f"# Facebook: {FACEBOOK}",
+
+        f"# Total-Channels: {len(sports)}",
+
+        f"# Last-Updated: {now}",
+
+        ""
+
+    ]
+
+    for index, channel in enumerate(sports):
+
+        main_index = next(
+            i
+            for i, item in enumerate(channels)
+            if item is channel
+        )
+
+        logo = logo_map.get(
+            main_index,
+            FALLBACK_LOGO
+        )
+
+        output.extend(
+            create_channel_entry(
+                channel,
+                f"{index + 1:04d}",
+                names[index],
+                logo
+            )
+        )
+
+    return "\n".join(output) + "\n", len(sports)
 
 
 # ============================================================
@@ -677,15 +752,11 @@ def create_playlist(channels, logo_map):
 
 def replace_logo_folder():
 
-    log("Replacing old logo folder...")
-
-    # Remove previous temporary backup.
     shutil.rmtree(
         BACKUP,
         ignore_errors=True
     )
 
-    # Keep old folder temporarily for rollback.
     if LOGO_DIR.exists():
 
         LOGO_DIR.rename(BACKUP)
@@ -694,79 +765,82 @@ def replace_logo_folder():
 
         STAGING.rename(LOGO_DIR)
 
-        log("Old logos replaced successfully!")
-
     except Exception:
 
         if BACKUP.exists():
-
-            if LOGO_DIR.exists():
-
-                shutil.rmtree(LOGO_DIR)
 
             BACKUP.rename(LOGO_DIR)
 
         raise
 
-    # Delete all old logos permanently.
     shutil.rmtree(
         BACKUP,
         ignore_errors=True
     )
 
-    log("Previous logo files deleted!")
+
+# ============================================================
+# ATOMIC OUTPUT WRITER
+# ============================================================
+
+def write_temp(path, content):
+
+    temp = path.with_name(
+        path.name + ".tmp"
+    )
+
+    temp.write_text(
+        content,
+        encoding="utf-8"
+    )
+
+    return temp
 
 
 # ============================================================
-# MAIN ENGINE
+# MAIN
 # ============================================================
 
 def main():
 
-    setup_directories()
+    setup()
 
     if not check_interval():
 
-        log("Build skipped by interval system")
+        log("Build skipped")
 
         return
 
-    log("Starting KALLYAN IPTV Builder")
+    log("Starting KALLYAN IPTV V4")
 
-    # 1. Fetch API.
-    content = fetch_source()
+    # Fetch source.
+    source = fetch_source()
 
-    # 2. Parse.
-    channels = parse_playlist(content)
+    # Parse.
+    channels = parse_playlist(source)
 
     log(
         f"Source channels: {len(channels)}"
     )
 
-    # 3. Filter.
+    # Filter.
     candidates = [
-
         channel
-
         for channel in channels
-
         if not is_blocked(channel)
-
     ]
 
     log(
-        f"After filtering: {len(candidates)}"
+        f"Filtered channels: {len(candidates)}"
     )
 
-    # 4. Check working channels.
+    # Check working channels.
     working = []
 
-    log("Checking working channels...")
+    log("Checking channels...")
 
     with concurrent.futures.ThreadPoolExecutor(
-
         max_workers=CHANNEL_WORKERS
-
     ) as executor:
 
         results = executor.map(
@@ -790,10 +864,10 @@ def main():
     if not working:
 
         raise RuntimeError(
-            "No working channels. Previous output preserved."
+            "No working channels. Previous outputs preserved."
         )
 
-    # 5. Prepare completely fresh logo folder.
+    # Fresh logo folder.
     shutil.rmtree(
         STAGING,
         ignore_errors=True
@@ -804,82 +878,86 @@ def main():
         exist_ok=True
     )
 
-    # 6. Download new logos.
+    # Download logos.
     logo_map = {}
 
-    log("Downloading NEW channel logos...")
+    log("Downloading logos...")
 
     with concurrent.futures.ThreadPoolExecutor(
-
         max_workers=LOGO_WORKERS
-
     ) as executor:
 
         results = executor.map(
-
             download_logo,
-
             enumerate(working)
-
         )
 
-        for index, logo_url in results:
+        for index, logo in results:
 
-            logo_map[index] = logo_url
+            logo_map[index] = logo
 
-    log(
-        f"Logo processed: {len(logo_map)}"
-    )
-
-    # 7. Generate playlist.
-    playlist = create_playlist(
+    # Generate both playlists.
+    main_playlist = create_main_playlist(
         working,
         logo_map
     )
 
-    temp_output = OUTPUT.with_suffix(
-        ".tmp"
+    sports_playlist, sports_count = create_sports_playlist(
+        working,
+        logo_map
     )
 
-    temp_output.write_text(
-        playlist,
-        encoding="utf-8"
+    # Prepare files.
+    main_temp = write_temp(
+        OUTPUT,
+        main_playlist
     )
 
-    # 8. Replace old logos.
+    sports_temp = write_temp(
+        SPORTS_OUTPUT,
+        sports_playlist
+    )
+
+    # Replace logos only after successful generation.
     replace_logo_folder()
 
-    # 9. Publish playlist.
-    temp_output.replace(OUTPUT)
+    # Publish outputs.
+    main_temp.replace(OUTPUT)
 
-    # 10. Record successful build.
+    sports_temp.replace(SPORTS_OUTPUT)
+
+    # Save successful timestamp.
     LAST_RUN.write_text(
         str(time.time()),
         encoding="utf-8"
     )
 
-    log("================================")
+    log("==============================")
 
-    log("KALLYAN IPTV BUILD SUCCESSFUL")
+    log("BUILD SUCCESSFUL")
 
     log(
-        f"Total Channels: {len(working) + 1}"
+        f"Main Channels: {len(working) + 1}"
     )
 
     log(
-        f"New Logo Files: {len(list(LOGO_DIR.iterdir()))}"
+        f"Sports Channels: {sports_count}"
     )
 
     log(
-        f"Output: {OUTPUT}"
+        f"Logo Files: {len(list(LOGO_DIR.iterdir()))}"
     )
 
-    log("================================")
+    log(
+        f"Main Output: {OUTPUT}"
+    )
 
+    log(
+        f"Sports Output: {SPORTS_OUTPUT}"
+    )
 
-# ============================================================
-# RUN
-# ============================================================
+    log("==============================")
+
 
 if __name__ == "__main__":
 
